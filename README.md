@@ -48,4 +48,5 @@ python3 -m http.server 8765
 - [x] PayLink + real QR, Privacy Coach, validated multi-receiver simulation
 - [x] SDK keyring/pay-address layer verified offline (`sdk-check.mjs`)
 - [ ] Request Heliax backend/indexer credentials; wire mint → shielded transfer → burn on testnet
-- [ ] Deploy public website, record video pitch, X post
+- [x] Video pitch recorded (20s, demo-labelled)
+- [ ] Deploy public website (GitHub Pages), X post
