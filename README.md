@@ -10,8 +10,11 @@ ShieldLink makes shielded payments understandable for non-experts:
    scannable QR code (bundled `qrcode` library, error-correction level M).
 3. **Shielded multi-receiver transfer** — batch-pay several receivers in one shielded
    interaction (mini-payroll), with strict input validation.
-4. **Privacy Coach** — interactive score and tips on what leaks (unique amounts, timing
+4. **Privacy Coach** — animated score gauge and tips on what leaks (unique amounts, timing
    correlation, address reuse) vs what stays hidden in a shielded pool.
+5. **Shielded-pool visualizer** — live canvas animation: tokens enter the pool, mix, and
+   leave to receivers, contrasted with a public transfer's fully traceable line, plus a
+   side-by-side explorer view (public vs shielded) that updates with your amount.
 
 ## Honest status (verified 17 Dec 2026)
 
@@ -49,4 +52,5 @@ python3 -m http.server 8765
 - [x] SDK keyring/pay-address layer verified offline (`sdk-check.mjs`)
 - [ ] Request Heliax backend/indexer credentials; wire mint → shielded transfer → burn on testnet
 - [x] Video pitch recorded (20s, demo-labelled)
-- [ ] Deploy public website (GitHub Pages), X post
+- [x] Deploy public website: https://cindyoswald17.github.io/shieldlink/
+- [ ] X post (draft ready, posted by owner)
