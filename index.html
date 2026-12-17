@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShieldLink — Private PayLinks + Privacy Coach</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#eef;margin:0}
+main{max-width:980px;margin:auto;padding:28px}h1{font-size:42px;margin-bottom:4px}
+.card{background:#151c33;border:1px solid #2b3a66;border-radius:16px;padding:20px;margin:16px 0}
+input,textarea,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #445;background:#0e1530;color:#fff;box-sizing:border-box}
+button{background:#6d5cff;font-weight:700;cursor:pointer}button:hover{background:#7d6eff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.demo{color:#ffd166;font-weight:700}.ok{color:#7CFC9A}.err{color:#ff8a8a;font-weight:700}
+code{word-break:break-all}canvas{background:#fff;border-radius:12px;padding:8px}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #2b3a66;padding:10px;text-align:left;vertical-align:top}
+label{display:block;margin:10px 0}pre{white-space:pre-wrap;word-break:break-word}
+</style></head>
+<body><main>
+<h1>ShieldLink</h1>
+<p>Private PayLinks + Privacy Coach for the AnomaPay track — BNB Chain Privacy Hackathon.</p>
+<p class="demo">DEMO MODE: shielded transfers are simulated locally. No mainnet transaction, no real funds.
+The AnomaPay SDK keyring/pay-address layer is verified offline (see README); the proving backend
+requires Heliax credentials per official docs, so on-chain submission is not wired yet.
+QR codes below are real, scannable QR encoding of the payment link.</p>
+
+<div class="grid">
+<section class="card"><h2>1. Your pay address</h2>
+<button id="genBtn" type="button">Generate demo pay address</button>
+<p><code id="addr">—</code></p>
+<p>Demo addresses are random placeholders. A real AnomaPay pay address is 184 chars, Base64URL,
+generated from a local keyring with <code>@anomaorg/anoma-app-sdk</code> — verified in our test script.</p>
+</section>
+
+<section class="card"><h2>2. Create a PayLink</h2>
+<label>Amount (USDC) <input id="amt" type="number" value="25" min="0.01" step="0.01"></label>
+<label>Note <input id="note" value="Invoice #001" maxlength="120"></label>
+<button id="linkBtn" type="button">Create payment link + QR</button>
+<p id="linkErr" class="err" role="alert"></p>
+<p><code id="lnk"></code></p>
+<canvas id="qr" width="220" height="220" aria-label="QR code for the payment link"></canvas>
+</section>
+</div>
+
+<section class="card"><h2>3. Shielded transfer (multi-receiver, simulated)</h2>
+<p>One receiver per line: <code>name-or-pay-address,amount</code>. Amounts must be positive numbers.</p>
+<textarea id="rcv" rows="4">alice.pay,10
+bob.pay,15
+carol.pay,20</textarea>
+<button id="sendBtn" type="button">Simulate shielded transfer</button>
+<p id="sendErr" class="err" role="alert"></p>
+<pre id="out"></pre>
+</section>
+
+<section class="card"><h2>4. Privacy Coach — what leaks vs what stays hidden</h2>
+<label>Amount uniqueness <input id="u" type="range" min="0" max="10" value="7"></label>
+<label>Timing correlation <input id="t" type="range" min="0" max="10" value="5"></label>
+<label>Address reuse <input id="r" type="range" min="0" max="10" value="3"></label>
+<p id="score"></p><ul id="tips"></ul>
+<table><tr><th>Public transfer</th><th>Shielded transfer (AnomaPay)</th></tr>
+<tr><td>Sender, receiver, amount and time are visible to anyone on a block explorer, forever.</td>
+<td class="ok">Sender–receiver link and amount stay hidden inside the shielded pool; the explorer only sees a pool interaction.</td></tr>
+<tr><td>One address reused everywhere links your whole payment history.</td>
+<td class="ok">Fresh pay addresses per invoice break that linkability — if amounts and timing do not give you away.</td></tr>
+</table>
+</section>
+
+<script src="vendor/qrcode.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))]
+  .map(x => x.toString(16).padStart(2, "0")).join("");
+
+function gen() { $("addr").textContent = "demo-pay-" + rnd(16); }
+
+function makeLink() {
+  $("linkErr").textContent = "";
+  const addr = $("addr").textContent.trim();
+  const amount = Number($("amt").value);
+  const note = $("note").value.trim();
+  if (!addr || addr === "—") { $("linkErr").textContent = "Generate a pay address first."; return; }
+  if (!Number.isFinite(amount) || amount <= 0) { $("linkErr").textContent = "Amount must be a positive number."; return; }
+  if (amount > 1e9) { $("linkErr").textContent = "Amount is unreasonably large for a demo link."; return; }
+  const url = location.origin + location.pathname +
+    "#pay?to=" + encodeURIComponent(addr) +
+    "&amount=" + encodeURIComponent(amount.toFixed(2)) +
+    (note ? "&note=" + encodeURIComponent(note) : "");
+  $("lnk").textContent = url;
+  QRCode.toCanvas($("qr"), url, { width: 220, margin: 2, errorCorrectionLevel: "M" },
+    err => { if (err) $("linkErr").textContent = "QR encoding failed: " + err.message; });
+}
+
+function parseReceivers(text) {
+  const rows = [];
+  for (const [i, line] of text.split("\n").entries()) {
+    const t = line.trim();
+    if (!t) continue;
+    const idx = t.lastIndexOf(",");
+    if (idx < 1) throw new Error("Line " + (i + 1) + ": use name,amount");
+    const name = t.slice(0, idx).trim();
+    const amount = Number(t.slice(idx + 1).trim());
+    if (!name) throw new Error("Line " + (i + 1) + ": receiver is empty");
+    if (!Number.isFinite(amount) || amount <= 0)
+      throw new Error("Line " + (i + 1) + ": amount must be a positive number");
+    rows.push({ name, amount });
+  }
+  if (!rows.length) throw new Error("Add at least one receiver.");
+  if (rows.length > 50) throw new Error("Demo batch is capped at 50 receivers.");
+  return rows;
+}
+
+function send() {
+  $("sendErr").textContent = ""; $("out").textContent = "";
+  let rows;
+  try { rows = parseReceivers($("rcv").value); }
+  catch (e) { $("sendErr").textContent = e.message; return; }
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  $("out").textContent =
+    "DEMO shielded batch: " + rows.length + " receivers, total " + total.toFixed(2) + " USDC\n" +
+    rows.map(r => "  → " + r.name + ": " + r.amount.toFixed(2)).join("\n") + "\n" +
+    "Simulated proof id: 0x" + rnd(32) + "\n" +
+    "Explorer view (simulated): one shielded pool interaction — receivers and amounts hidden.\n" +
+    "Nothing was submitted on-chain.";
+}
+
+function coach() {
+  const u = +$("u").value, t = +$("t").value, r = +$("r").value;
+  const s = Math.max(0, 100 - u * 4 - t * 4 - r * 3);
+  $("score").innerHTML = "Privacy score: <b>" + s + "/100</b>";
+  const tips = [];
+  if (u > 6) tips.push("Unique amounts are fingerprintable — round amounts blend in.");
+  if (t > 6) tips.push("Depositing and withdrawing minutes apart links them — wait and vary timing.");
+  if (r > 6) tips.push("Reusing one pay address links all payments — rotate addresses.");
+  if (!tips.length) tips.push("Good hygiene. Keep amounts round, timing varied, addresses fresh.");
+  $("tips").innerHTML = tips.map(x => "<li>" + x + "</li>").join("");
+}
+
+$("genBtn").addEventListener("click", () => { gen(); makeLink(); });
+$("linkBtn").addEventListener("click", makeLink);
+$("sendBtn").addEventListener("click", send);
+for (const id of ["u", "t", "r"]) $(id).addEventListener("input", coach);
+gen(); makeLink(); coach();
+</script>
+</main></body></html>
